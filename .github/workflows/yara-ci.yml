@@ -74,7 +74,9 @@ jobs:
                   --body "Automated update of CHANGELOG.md and checksums.sha256"
               fi
             else
-              git push origin "$TARGET_BRANCH"
+              # Repo rules reject direct pushes to non-main branches (GH013),
+              # so bot updates are delivered via the bot/update-checksums PR.
+              echo "Skipping push to non-main branch: $TARGET_BRANCH"
             fi
           else
             echo "No changes to commit"
