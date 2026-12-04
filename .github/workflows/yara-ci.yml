@@ -51,7 +51,7 @@ jobs:
           args: --output CHANGELOG.md
           
       - name: Commit and push changes
-        if: github.event_name == 'push' && github.actor != 'dependabot[bot]'
+        if: ${{ !startsWith(github.ref, 'refs/tags/') && github.actor != 'dependabot[bot]' }}
         env:
           TARGET_BRANCH: ${{ github.head_ref || github.ref_name }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -74,9 +74,9 @@ jobs:
                   --body "Automated update of CHANGELOG.md and checksums.sha256"
               fi
             else
-              # Repo rules reject direct pushes to non-main branches (GH013),
-              # so bot updates are delivered via the bot/update-checksums PR.
-              echo "Skipping push to non-main branch: $TARGET_BRANCH"
+              # On a PR, commit the update straight to the PR branch so main is
+              # already current when the PR merges.
+              git push origin "$TARGET_BRANCH"
             fi
           else
             echo "No changes to commit"
