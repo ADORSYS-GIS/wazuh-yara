@@ -47,6 +47,14 @@ while [[ ${size} -ne ${actual_size} ]]; do
     actual_size=$(stat -c %s "${FILENAME}" 2>/dev/null || echo "0")
 done
 
+# Files above the limit are not scanned: the scan time and memory grow with the file size, and
+# disk images and videos are where most false matches came from. YARA_MAX_FILE_MB=0 turns the limit off.
+YARA_MAX_FILE_MB="${YARA_MAX_FILE_MB:-500}"
+if [[ "$YARA_MAX_FILE_MB" -gt 0 ]] && [[ "$actual_size" -gt $((YARA_MAX_FILE_MB * 1024 * 1024)) ]]; then
+    echo "wazuh-yara: INFO - Skipped file: ${FILENAME} (larger than ${YARA_MAX_FILE_MB} MB)" >> "${LOG_FILE}"
+    exit 0
+fi
+
 
 #----------------------- Analyze parameters -----------------------#
 
@@ -243,11 +251,11 @@ send_notification_linux() {
 
 #------------------------- Main workflow --------------------------#
 
-if ! "${YARA_PATH}"/yara -w -r "$YARA_RULES" "$FILENAME" &> /dev/null; then
+# One run: the rule file is loaded once per file, not twice.
+if ! yara_output="$("${YARA_PATH}"/yara -w -r "$YARA_RULES" "$FILENAME" 2>/dev/null)"; then
     echo "wazuh-yara: DEBUG - Yara scan failed for '$FILENAME' (could not open file or other issue). Skipping further processing." >> "${LOG_FILE}"
     exit 0
 fi
-yara_output="$("${YARA_PATH}"/yara -w -r "$YARA_RULES" "$FILENAME")"
 
 
 if [[ $yara_output != "" ]]
@@ -282,7 +290,10 @@ then
 
     notification_message="${notification_message%$'\n'}"
 
-    send_notification_linux "$notification_message" "detected_file_paths[@]"
+    # In the background, detached: the agent runs one response at a time and waits for this script,
+    # so a dialog left open would stop every later scan on this machine.
+    ( send_notification_linux "$notification_message" "detected_file_paths[@]" ) </dev/null >/dev/null 2>&1 &
+    disown 2>/dev/null || true
 fi
 
 exit 0
