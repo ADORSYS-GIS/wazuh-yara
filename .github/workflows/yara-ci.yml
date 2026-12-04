@@ -51,12 +51,33 @@ jobs:
           args: --output CHANGELOG.md
           
       - name: Commit and push changes
-        if: github.event_name == 'push'
+        if: ${{ !startsWith(github.ref, 'refs/tags/') && github.actor != 'dependabot[bot]' }}
+        env:
+          TARGET_BRANCH: ${{ github.head_ref || github.ref_name }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          set -euo pipefail
           if [[ -n $(git status --porcelain) ]]; then
+            git remote set-url origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
             git add CHANGELOG.md checksums.sha256
             git commit -m "docs: update CHANGELOG.md and checksums [skip ci]"
-            git push origin ${{ github.head_ref || github.ref_name }}
+            if [[ "$TARGET_BRANCH" == "main" ]]; then
+              BRANCH="bot/update-checksums"
+              # Reuse a single bot branch + PR: pushing to protected main fails
+              # (GH006) and a new branch per run leaves stale PRs behind.
+              git branch -f "$BRANCH" HEAD
+              git push --force origin "$BRANCH"
+              PR_NUMBER=$(gh pr list --head "$BRANCH" --state open --json number --jq '.[0].number // empty')
+              if [[ -z "$PR_NUMBER" ]]; then
+                gh pr create --base main --head "$BRANCH" \
+                  --title "docs: update CHANGELOG.md and checksums [skip ci]" \
+                  --body "Automated update of CHANGELOG.md and checksums.sha256"
+              fi
+            else
+              # On a PR, commit the update straight to the PR branch so main is
+              # already current when the PR merges.
+              git push origin "$TARGET_BRANCH"
+            fi
           else
             echo "No changes to commit"
           fi
