@@ -1,0 +1,63 @@
+name: Update YARA-Forge Rules
+
+on:
+  schedule:
+    - cron: '0 6 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  update-yara-rules:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Fetch latest YARA-Forge Core rules and validate with yr compile
+        id: update
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          LATEST_JSON=$(curl -fsSL https://api.github.com/repos/YARAHQ/yara-forge/releases/latest)
+          LATEST_TAG=$(echo "$LATEST_JSON" | jq -r '.tag_name')
+
+          if grep -q "Creation Date: ${LATEST_TAG:0:4}-${LATEST_TAG:4:2}-${LATEST_TAG:6:2}" rules/yara_rules.yar 2>/dev/null; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo "Already on latest YARA-Forge tag: $LATEST_TAG"
+            exit 0
+          fi
+
+          CORE_SHA=$(echo "$LATEST_JSON" | jq -r '.assets[] | select(.name == "yara-forge-rules-core.zip") | .digest' | sed 's/^sha256://')
+          TMP_DIR=$(mktemp -d)
+
+          curl -fsSL "https://github.com/YARAHQ/yara-forge/releases/download/${LATEST_TAG}/yara-forge-rules-core.zip" \
+            -o "$TMP_DIR/core.zip"
+          echo "${CORE_SHA}  $TMP_DIR/core.zip" | sha256sum -c -
+          unzip -q "$TMP_DIR/core.zip" -d "$TMP_DIR/rules"
+
+          YARA_X_VERSION=$(grep -m1 'YARA_VERSION=' scripts/linux/install.sh | sed -E 's/.*"([0-9]+\.[0-9]+\.[0-9]+)".*/\1/')
+          curl -fsSL "https://github.com/VirusTotal/yara-x/releases/download/v${YARA_X_VERSION}/yara-x-v${YARA_X_VERSION}-x86_64-unknown-linux-gnu.tar.gz" \
+            -o "$TMP_DIR/yr.tar.gz"
+          tar -xzf "$TMP_DIR/yr.tar.gz" -C "$TMP_DIR"
+
+          "$TMP_DIR/yr" compile "$TMP_DIR/rules/packages/core/yara-rules-core.yar" -o "$TMP_DIR/rules.yarc"
+
+          cp "$TMP_DIR/rules/packages/core/yara-rules-core.yar" rules/yara_rules.yar
+          find scripts rules \( -path "scripts/tests" -o -path "scripts/tests/*" \) -prune -o -type f -exec sha256sum {} + | sort > checksums.sha256
+
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+          echo "tag=$LATEST_TAG" >> "$GITHUB_OUTPUT"
+
+      - name: Create Pull Request
+        if: steps.update.outputs.changed == 'true'
+        uses: peter-evans/create-pull-request@v7
+        with:
+          commit-message: "chore(rules): update YARA-Forge core rules to ${{ steps.update.outputs.tag }}"
+          title: "chore(rules): update YARA-Forge core rules to ${{ steps.update.outputs.tag }}"
+          body: "Automated weekly update of `rules/yara_rules.yar` to YARA-Forge `${{ steps.update.outputs.tag }}` (verified with `yr compile`) and regenerated `checksums.sha256`."
+          branch: "chore/update-yara-rules-${{ steps.update.outputs.tag }}"
+          delete-branch: true

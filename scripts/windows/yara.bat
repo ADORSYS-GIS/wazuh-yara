@@ -31,14 +31,20 @@ set syscheck_file_path=%%F
 )
 
 del /f %json_file_path%
-set yara_exe_path="C:\Program Files (x86)\ossec-agent\active-response\bin\yara\yara64.exe"
+set yara_exe_path="C:\Program Files (x86)\ossec-agent\active-response\bin\yara\yr.exe"
 set yara_rules_path="C:\Program Files (x86)\ossec-agent\active-response\bin\yara\rules\yara_rules.yar"
+set yara_compiled_rules_path="C:\Program Files (x86)\ossec-agent\active-response\bin\yara\rules\yara_rules.yarc"
 
 ::--------------------------Main Workflow------------------------------------::
-:: Execute Yara scan on the specified file
+:: Execute YARA-X scan on the specified file (prefer compiled .yarc when present)
 set "message=Yara Scan Results:"
 set malware_detected=false
-for /f "tokens=1,* delims= " %%a in ('powershell -command "& \"%yara_exe_path%\" \"%yara_rules_path%\" \"%syscheck_file_path%\""') do (
+if exist %yara_compiled_rules_path% (
+    set "yara_scan_args=scan -w -C \"%yara_compiled_rules_path%\" \"%syscheck_file_path%\""
+) else (
+    set "yara_scan_args=scan -w \"%yara_rules_path%\" \"%syscheck_file_path%\""
+)
+for /f "tokens=1,* delims= " %%a in ('powershell -command "& \"%yara_exe_path%\" %yara_scan_args%"') do (
     echo wazuh-yara: INFO - Scan result: %%a %%b >> %log_file_path%
     set "message=%message%; Malware: %%a File: %%b"
     if "%%a" NEQ "" (

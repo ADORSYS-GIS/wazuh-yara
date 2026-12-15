@@ -14,7 +14,7 @@ if [[ "$(uname -s)" != "Linux" ]]; then
 fi
 
 # Variables
-YARA_VERSION=${YARA_VERSION:-"4.5.5"}
+YARA_VERSION=${YARA_VERSION:-"1.25.0"}
 YARA_VERSION_SET=0
 YARA_SCRIPT_NAME="yara.sh"
 WAZUH_YARA_REPO_REF=${WAZUH_YARA_REPO_REF:-"v0.4.2"}
@@ -23,7 +23,7 @@ YARA_RULES_URL="${WAZUH_YARA_REPO_URL}/rules/yara_rules.yar"
 
 # GitHub Release configuration for packages
 GITHUB_RELEASE_BASE_URL="https://github.com/ADORSYS-GIS/wazuh-plugins/releases/download"
-LINUX_RELEASE_TAG="yara-v0.5.2"
+LINUX_RELEASE_TAG="yara-v0.6.0"
 NOTIFY_SEND_MIN_VERSION="0.8.3"
 
 # OS and Distribution Detection
@@ -138,14 +138,10 @@ DISTRO=$(detect_distro)
 # Register cleanup to run on exit
 trap cleanup EXIT
 
-# Check if version matches 4.5.x pattern
-version_is_4_5_x() {
+# Check if version matches YARA-X (yara-x-cli 1.x or 1.x.y)
+is_yara_x_version() {
     local version="$1"
-    local major minor
-    major=$(echo "$version" | cut -d'.' -f1)
-    minor=$(echo "$version" | cut -d'.' -f2)
-
-    [[ "$major" = "4" ]] && [[ "$minor" = "5" ]]
+    [[ "$version" == *"yara-x-cli"* ]] || [[ "$version" =~ ^1\.[0-9]+\.[0-9]+ ]]
     return $?
 }
 
@@ -234,7 +230,7 @@ pre_installation_check() {
         local current_version
         current_version=$("$YARA_MODERN_BIN_PATH" --version 2>/dev/null || echo "")
 
-        if [[ -n "$current_version" ]] && version_is_4_5_x "$current_version"; then
+        if [[ -n "$current_version" ]] && is_yara_x_version "$current_version"; then
             success_message "Valid YARA installation found (v${current_version})"
             info_message "Skipping new installation, will proceed to configuration checks..."
             return 2
@@ -540,6 +536,21 @@ setup_yara_components() {
         exit 1
     fi
 
+    local yr_compiler="/opt/wazuh/yara/bin/yr"
+    if [[ ! -x "$yr_compiler" ]]; then
+        yr_compiler="$(command -v yr || true)"
+    fi
+    if [[ -n "$yr_compiler" ]]; then
+        info_message "Compiling YARA-X ruleset for fast endpoint scanning..."
+        if maybe_sudo "$yr_compiler" compile "$yara_rules_path/yara_rules.yar" -o "$yara_rules_path/yara_rules.yarc" >/dev/null 2>&1; then
+            maybe_sudo chown root:wazuh "$yara_rules_path/yara_rules.yarc" 2>/dev/null || \
+            maybe_sudo chown root:root "$yara_rules_path/yara_rules.yarc"
+            success_message "Compiled YARA-X ruleset to $yara_rules_path/yara_rules.yarc"
+        else
+            warn_message "Failed to compile ruleset to .yarc; active response will fall back to .yar"
+        fi
+    fi
+
     print_step 4 "Setting permissions"
     if ! maybe_sudo chmod 750 "$yara_script_path"; then
         error_message "Failed to set permissions on $yara_script_path"
@@ -565,20 +576,27 @@ validate_installation() {
     local validation_failed=0
 
     local yara_found=0 actual_version=""
+    local yr_bin="/opt/wazuh/yara/bin/yr"
 
-    if command_exists yara; then
-        actual_version=$(yara --version 2>&1 || echo "")
+    if [[ -x "$yr_bin" ]]; then
+        actual_version=$("$yr_bin" --version 2>&1 || echo "")
+        yara_found=1
+    elif command_exists yr; then
+        actual_version=$(yr --version 2>&1 || echo "")
         yara_found=1
     elif [[ -f "$YARA_MODERN_BIN_PATH" ]]; then
         actual_version=$("$YARA_MODERN_BIN_PATH" --version 2>&1 || echo "")
         yara_found=1
+    elif command_exists yara; then
+        actual_version=$(yara --version 2>&1 || echo "")
+        yara_found=1
     fi
 
     if [[ $yara_found -eq 1 ]] && [[ "$actual_version" =~ [0-9]+\.[0-9]+\.[0-9]+ ]]; then
-        if version_is_4_5_x "$actual_version"; then
-            success_message "YARA version $actual_version is installed (4.5.x series)."
+        if is_yara_x_version "$actual_version"; then
+            success_message "YARA-X version $actual_version is installed."
         else
-            warn_message "YARA version $actual_version is not compatible. Version 4.5.x is required."
+            warn_message "YARA version $actual_version is not compatible. YARA-X (1.x) is required."
             validation_failed=1
         fi
     else

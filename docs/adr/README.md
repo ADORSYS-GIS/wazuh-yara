@@ -12,7 +12,8 @@ decision. The canonical writing guidance is the central ADR guide:
 | :-------------------------------------------------------------- | :------------------------------------------ | :--------- | :--------- | :-------- | :------- |
 | [ADR-0001](0001-generate-sbom-in-ci.md)                         | Generate CycloneDX SBOM in CI               | `Accepted` | 2026-10-28 | N/A       | N/A      |
 | [ADR-0002](0002-automate-dependency-updates-with-dependabot.md) | Automate Dependency Updates with Dependabot | `Accepted` | 2026-11-06 | N/A       | N/A      |
-| [ADR-0003](0003-enable-secret-scanning-and-gitleaks.md)         | Enable Secret Scanning and Gitleaks in CI   | `Accepted` | 2026-11-09 | N/A       | N/A      |
+| [ADR-0003](0003-enable-secret-scanning-and-gitleaks.md)         | Enable Secret Scanning and Gitleaks in CI       | `Accepted` | 2026-11-09 | N/A       | N/A      |
+| [ADR-0004](0004-migrate-from-yara-to-yara-x.md)                 | Migrate Malware Scanning Engine from C-YARA to YARA-X | `Proposed` | 2026-12-15 | N/A       | N/A      |
 
 ---
 

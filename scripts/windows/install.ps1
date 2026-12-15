@@ -47,21 +47,23 @@ catch {
 function Cleanup {
     InfoMessage -Message "Cleaning up temporary files..."
 
+    Remove-Item -Path "$TEMP_DIR\yr.exe" -Force -Recurse -ErrorAction SilentlyContinue
     Remove-Item -Path "$TEMP_DIR\yara64.exe" -Force -Recurse -ErrorAction SilentlyContinue
     Remove-Item -Path "$TEMP_DIR\yarac64.exe" -Force -Recurse -ErrorAction SilentlyContinue
     Remove-Item -Path "$TEMP_DIR\yara_rules.yar" -Force -Recurse -ErrorAction SilentlyContinue
 }
 
-# Function to download and extract YARA
+# Function to download and extract YARA-X
 function Get-YARA {
     # Determine the architecture
-    $arch = if ([Environment]::Is64BitOperatingSystem) { "win64" } else { "win32" }
-    $yaraVersion = if ($env:YARA_VERSION) { $env:YARA_VERSION } else { "4.5.2" }
-    $yaraUrl = "https://github.com/VirusTotal/yara/releases/download/v$yaraVersion/yara-v$yaraVersion-2326-$arch.zip"
-    $yaraZipPath = "$TEMP_DIR\yara-$yaraVersion-$arch.zip"
+    $procArch = [System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture
+    $targetTriple = if ($procArch -eq [System.Runtime.InteropServices.Architecture]::Arm64) { "aarch64-pc-windows-msvc" } else { "x86_64-pc-windows-msvc" }
+    $yaraVersion = if ($env:YARA_VERSION) { $env:YARA_VERSION } else { "1.25.0" }
+    $yaraUrl = "https://github.com/VirusTotal/yara-x/releases/download/v$yaraVersion/yara-x-v$yaraVersion-$targetTriple.zip"
+    $yaraZipPath = "$TEMP_DIR\yara-x-v$yaraVersion-$targetTriple.zip"
 
-    # Download the appropriate YARA version
-    Get-File -Url $yaraUrl -Destination $yaraZipPath -Description "YARA $yaraVersion for $arch"
+    # Download the appropriate YARA-X version
+    Get-File -Url $yaraUrl -Destination $yaraZipPath -Description "YARA-X $yaraVersion for $targetTriple"
 
     # Extract the downloaded archive
     Expand-Archive -Path $yaraZipPath -DestinationPath "$TEMP_DIR" -Force
@@ -70,17 +72,18 @@ function Get-YARA {
     Remove-Item -Path $yaraZipPath
 }
 
-# Function to install YARA
+# Function to install YARA-X
 function Install-YARA {
     Assert-AdminPrivilege
 
-    # Download and extract YARA
+    # Download and extract YARA-X
     Get-YARA
 
-    # Create YARA directory and copy executable
+    # Create YARA directory and copy executable (plus yara64.exe compatibility copy)
     $yaraDir = "C:\Program Files (x86)\ossec-agent\active-response\bin\yara"
     New-Item -ItemType Directory -Path $yaraDir -Force
-    Copy-Item -Path "$TEMP_DIR\yara64.exe" -Destination $yaraDir
+    Copy-Item -Path "$TEMP_DIR\yr.exe" -Destination "$yaraDir\yr.exe" -Force
+    Copy-Item -Path "$TEMP_DIR\yr.exe" -Destination "$yaraDir\yara64.exe" -Force
 
     # Define the file path to save the YARA rules
     $yaraRulesFile = "$TEMP_DIR\yara_rules.yar"
@@ -96,6 +99,14 @@ function Install-YARA {
         New-Item -ItemType Directory -Path $rulesDir -Force
         Copy-Item -Path $yaraRulesPath -Destination $rulesDir -Force
         InfoMessage -Message "YARA rules downloaded and copied to $rulesDir."
+
+        # Pre-compile ruleset to .yarc for faster endpoint scans
+        try {
+            & "$yaraDir\yr.exe" compile "$rulesDir\yara_rules.yar" -o "$rulesDir\yara_rules.yarc" 2>$null
+            InfoMessage -Message "Compiled YARA-X ruleset to $rulesDir\yara_rules.yarc."
+        } catch {
+            WarnMessage -Message "Failed to compile .yarc ruleset; active response will fall back to .yar."
+        }
     } else {
         ErrorExit -Message "Failed to download YARA rules. The file $yaraRulesPath does not exist."
     }

@@ -30,6 +30,7 @@ set -euo pipefail
 
 YARA_PATH="/opt/wazuh/yara/bin"
 YARA_RULES="/var/ossec/ruleset/yara/rules/yara_rules.yar"
+YARA_COMPILED_RULES="/var/ossec/ruleset/yara/rules/yara_rules.yarc"
 OSSEC_CONF_PATH="/var/ossec/etc/ossec.conf"
 LOG_FILE="/var/ossec/logs/active-responses.log"
 
@@ -46,14 +47,14 @@ fi
 #------------------------- Resolve YARA binary -------------------------#
 
 YARA_BIN=""
-if [[ -x "$YARA_PATH/yara" ]]; then
-    YARA_BIN="$YARA_PATH/yara"
-elif [[ -x "$YARA_MODERN_BIN_PATH" ]]; then
+if [[ -x "$YARA_PATH/yr" ]]; then
+    YARA_BIN="$YARA_PATH/yr"
+elif command -v yr >/dev/null 2>&1; then
+    YARA_BIN="$(command -v yr)"
+elif [[ -x "${YARA_MODERN_BIN_PATH:-}" ]]; then
     YARA_BIN="$YARA_MODERN_BIN_PATH"
-elif command -v yara >/dev/null 2>&1; then
-    YARA_BIN="$(command -v yara)"
 else
-    echo "wazuh-yara: ERROR - No yara binary found in $YARA_PATH or in PATH." >> "${LOG_FILE}"
+    echo "wazuh-yara: ERROR - No yr binary found in $YARA_PATH or in PATH." >> "${LOG_FILE}"
     exit 1
 fi
 
@@ -88,12 +89,16 @@ done
 
 echo "wazuh-yara: DEBUG - Starting Yara scan..." >> "${LOG_FILE}"
 
-if ! "$YARA_BIN" -w -r "$YARA_RULES" "$FILENAME" &> /dev/null; then
+if [[ -f "$YARA_COMPILED_RULES" ]]; then
+    scan_cmd=("$YARA_BIN" scan -w -C "$YARA_COMPILED_RULES" "$FILENAME")
+else
+    scan_cmd=("$YARA_BIN" scan -w "$YARA_RULES" "$FILENAME")
+fi
+
+if ! yara_output="$("${scan_cmd[@]}" 2>/dev/null)"; then
     echo "wazuh-yara: DEBUG - Yara scan failed for '$FILENAME' (could not open file or other issue). Skipping further processing." >> "${LOG_FILE}"
     exit 0
 fi
-
-yara_output="$("$YARA_BIN" -w -r "$YARA_RULES" "$FILENAME")"
 
 if [[ -n "$yara_output" ]]; then
     while IFS= read -r line; do

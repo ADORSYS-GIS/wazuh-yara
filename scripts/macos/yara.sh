@@ -56,6 +56,7 @@ fi
 # Default paths and variables
 YARA_PATH="/opt/wazuh/yara/bin"
 YARA_RULES="/Library/Ossec/ruleset/yara/rules/yara_rules.yar"
+YARA_COMPILED_RULES="/Library/Ossec/ruleset/yara/rules/yara_rules.yarc"
 OSSEC_CONF_PATH="/Library/Ossec/etc/ossec.conf"
 LOG_FILE="/Library/Ossec/logs/active-responses.log"
 iconPath="/Library/Application Support/Ossec/wazuh-logo.png"
@@ -261,8 +262,24 @@ send_notification_macos() {
 
 #------------------------- Main workflow --------------------------#
 
-# One run: the rule file is loaded once per file, not twice.
-if ! yara_output="$("${YARA_PATH}"/yara -w -r "$YARA_RULES" "$FILENAME" 2>/dev/null)"; then
+YR_BIN="${YARA_PATH}/yr"
+if [[ ! -x "$YR_BIN" ]]; then
+    YR_BIN="$(command -v yr || true)"
+fi
+
+if [[ -z "$YR_BIN" ]]; then
+    echo "wazuh-yara: ERROR - YARA-X binary (yr) not found in ${YARA_PATH} or PATH." >> "${LOG_FILE}"
+    exit 1
+fi
+
+# One run: prefer pre-compiled .yarc ruleset when available, fallback to .yar.
+if [[ -f "$YARA_COMPILED_RULES" ]]; then
+    scan_cmd=("$YR_BIN" scan -w -C "$YARA_COMPILED_RULES" "$FILENAME")
+else
+    scan_cmd=("$YR_BIN" scan -w "$YARA_RULES" "$FILENAME")
+fi
+
+if ! yara_output="$("${scan_cmd[@]}" 2>/dev/null)"; then
     echo "wazuh-yara: DEBUG - Yara scan failed for '$FILENAME' (could not open file or other issue). Skipping further processing." >> "${LOG_FILE}"
     exit 0
 fi
