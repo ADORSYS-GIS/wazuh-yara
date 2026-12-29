@@ -40,11 +40,13 @@ set "yara_compiled_rules_path=C:\Program Files (x86)\ossec-agent\active-response
 set "message=Yara Scan Results:"
 set malware_detected=false
 if exist "%yara_compiled_rules_path%" (
-    set "yara_scan_cmd="%yara_exe_path%" scan -w -C "%yara_compiled_rules_path%" "%syscheck_file_path%""
+    set "yara_scan_flag=-C"
+    set "yara_scan_rules=%yara_compiled_rules_path%"
 ) else (
-    set "yara_scan_cmd="%yara_exe_path%" scan -w "%yara_rules_path%" "%syscheck_file_path%""
+    set "yara_scan_flag="
+    set "yara_scan_rules=%yara_rules_path%"
 )
-for /f "tokens=1,* delims= " %%a in ('"!yara_scan_cmd!"') do (
+for /f "tokens=1,* delims= " %%a in ('""%yara_exe_path%" scan -w %yara_scan_flag% "%yara_scan_rules%" "%syscheck_file_path%""') do (
     echo wazuh-yara: INFO - Scan result: %%a %%b >> %log_file_path%
     set "message=%message%; Malware: %%a File: %%b"
     if "%%a" NEQ "" (
