@@ -542,7 +542,7 @@ setup_yara_components() {
     fi
     if [[ -n "$yr_compiler" ]]; then
         info_message "Compiling YARA-X ruleset for fast endpoint scanning..."
-        if maybe_sudo "$yr_compiler" compile "$yara_rules_path/yara_rules.yar" -o "$yara_rules_path/yara_rules.yarc" >/dev/null 2>&1; then
+        if maybe_sudo "$yr_compiler" compile -w "$yara_rules_path/yara_rules.yar" -o "$yara_rules_path/yara_rules.yarc" >/dev/null 2>&1; then
             maybe_sudo chown root:wazuh "$yara_rules_path/yara_rules.yarc" 2>/dev/null || \
             maybe_sudo chown root:root "$yara_rules_path/yara_rules.yarc"
             success_message "Compiled YARA-X ruleset to $yara_rules_path/yara_rules.yarc"

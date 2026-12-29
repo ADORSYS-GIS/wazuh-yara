@@ -90,6 +90,14 @@ function Install-YARA {
 
     # Define the file path to save the YARA rules
     $yaraRulesFile = "$TEMP_DIR\yara_rules.yar"
+    $rulesDir = "C:\Program Files (x86)\ossec-agent\active-response\bin\yara\rules"
+
+    # Best-effort Windows Defender exclusion so signature files are not quarantined during setup
+    try {
+        Add-MpPreference -ExclusionPath $yaraDir, $rulesDir, $yaraRulesFile -ErrorAction SilentlyContinue
+    } catch {
+        WarnMessage -Message "Could not add Windows Defender exclusion for YARA rules (continuing)."
+    }
 
     # Download the YARA rules file (no checksum verification available)
     Get-And-VerifyFile -Url $WAZUH_YARA_RULES_URL -Destination $yaraRulesFile -FileName "YARA rules" -ChecksumPattern "rules/yara_rules.yar" -ChecksumUrl $WAZUH_YARA_REPO_URL/checksums.sha256
@@ -98,14 +106,13 @@ function Install-YARA {
     $yaraRulesPath = "$TEMP_DIR\yara_rules.yar"
     if (Test-Path -Path $yaraRulesPath) {
         # Create YARA rules directory and copy the rules
-        $rulesDir = "C:\Program Files (x86)\ossec-agent\active-response\bin\yara\rules"
         New-Item -ItemType Directory -Path $rulesDir -Force
         Copy-Item -Path $yaraRulesPath -Destination $rulesDir -Force
         InfoMessage -Message "YARA rules downloaded and copied to $rulesDir."
 
-        # Pre-compile ruleset to .yarc for faster endpoint scans
+        # Pre-compile ruleset to .yarc for faster endpoint scans (-w suppresses warning spam)
         try {
-            & "$yaraDir\yr.exe" compile "$rulesDir\yara_rules.yar" -o "$rulesDir\yara_rules.yarc" 2>$null
+            & "$yaraDir\yr.exe" compile -w "$rulesDir\yara_rules.yar" -o "$rulesDir\yara_rules.yarc"
             InfoMessage -Message "Compiled YARA-X ruleset to $rulesDir\yara_rules.yarc."
         } catch {
             WarnMessage -Message "Failed to compile .yarc ruleset; active response will fall back to .yar."
