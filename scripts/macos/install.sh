@@ -313,40 +313,42 @@ install_yara_macos_dmg() {
         exit 1
     fi
 
-    print_step 2 "Installing YARA binary"
+    print_step 2 "Installing YARA-X binary"
     maybe_sudo mkdir -p "/opt/wazuh/yara/bin/"
 
     local yara_binary=""
-    if [[ -f "$mount_point/yara" ]]; then
-        yara_binary="$mount_point/yara"
+    if [[ -f "$mount_point/yr" ]]; then
+        yara_binary="$mount_point/yr"
     else
-        yara_binary=$(find "$mount_point" -name "yara" -type f -perm +111 2>/dev/null | head -n 1)
+        yara_binary=$(find "$mount_point" -name "yr" -type f -perm +111 2>/dev/null | head -n 1)
     fi
 
     if [[ -z "$yara_binary" ]] || [[ ! -f "$yara_binary" ]]; then
         maybe_sudo hdiutil detach "$mount_point" -quiet
-        error_message "Could not find YARA binary in DMG"
+        error_message "Could not find YARA-X (yr) binary in DMG"
         exit 1
     fi
 
-    maybe_sudo cp "$yara_binary" "/opt/wazuh/yara/bin/"
+    local yr_bin_path="/opt/wazuh/yara/bin/yr"
+    maybe_sudo cp "$yara_binary" "$yr_bin_path"
     maybe_sudo hdiutil detach "$mount_point" -quiet
 
     print_step 3 "Setting permissions"
-    maybe_sudo chmod 755 "$YARA_MODERN_BIN_PATH"
-    maybe_sudo chown root:wheel "$YARA_MODERN_BIN_PATH" 2>/dev/null || \
-    maybe_sudo chown root:staff "$YARA_MODERN_BIN_PATH" 2>/dev/null || \
-    maybe_sudo chown root:root "$YARA_MODERN_BIN_PATH"
+    maybe_sudo chmod 755 "$yr_bin_path"
+    maybe_sudo chown root:wheel "$yr_bin_path" 2>/dev/null || \
+    maybe_sudo chown root:staff "$yr_bin_path" 2>/dev/null || \
+    maybe_sudo chown root:root "$yr_bin_path"
 
+    maybe_sudo ln -sf "yr" "$YARA_MODERN_BIN_PATH"
     maybe_sudo mkdir -p /usr/local/bin
-    maybe_sudo ln -sf "$YARA_MODERN_BIN_PATH" "$YARA_BIN_PATH"
-    maybe_sudo chmod 755 "$YARA_BIN_PATH"
+    maybe_sudo ln -sf "$yr_bin_path" "$YARA_BIN_PATH"
+    maybe_sudo ln -sf "$yr_bin_path" "/usr/local/bin/yr"
 
-    if [[ -f "$YARA_MODERN_BIN_PATH" ]]; then
-        info_message "DEBUG: YARA binary verified at $YARA_MODERN_BIN_PATH"
-        maybe_sudo ls -l "$YARA_MODERN_BIN_PATH"
+    if [[ -f "$yr_bin_path" ]]; then
+        info_message "DEBUG: YARA-X binary verified at $yr_bin_path"
+        maybe_sudo ls -l "$yr_bin_path" "$YARA_MODERN_BIN_PATH"
     else
-        error_message "DEBUG: YARA binary MISSING at $YARA_MODERN_BIN_PATH immediately after install"
+        error_message "DEBUG: YARA-X binary MISSING at $yr_bin_path immediately after install"
         maybe_sudo ls -R "$YARA_MODERN_PATH/"
     fi
 
