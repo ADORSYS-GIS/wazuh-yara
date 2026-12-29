@@ -55,9 +55,12 @@ function Cleanup {
 
 # Function to download and extract YARA-X
 function Get-YARA {
-    # Determine the architecture
-    $procArch = [System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture
-    $targetTriple = if ($procArch -eq [System.Runtime.InteropServices.Architecture]::Arm64) { "aarch64-pc-windows-msvc" } else { "x86_64-pc-windows-msvc" }
+    # Determine the architecture (PowerShell 5.1 compatible under StrictMode)
+    $rawArch = [Environment]::GetEnvironmentVariable("PROCESSOR_ARCHITEW6432")
+    if ([string]::IsNullOrWhiteSpace($rawArch)) {
+        $rawArch = [Environment]::GetEnvironmentVariable("PROCESSOR_ARCHITECTURE")
+    }
+    $targetTriple = if ($rawArch -eq "ARM64") { "aarch64-pc-windows-msvc" } else { "x86_64-pc-windows-msvc" }
     $yaraVersion = if ($env:YARA_VERSION) { $env:YARA_VERSION } else { "1.25.0" }
     $yaraUrl = "https://github.com/VirusTotal/yara-x/releases/download/v$yaraVersion/yara-x-v$yaraVersion-$targetTriple.zip"
     $yaraZipPath = "$TEMP_DIR\yara-x-v$yaraVersion-$targetTriple.zip"
