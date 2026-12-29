@@ -46,16 +46,16 @@ if exist "%yara_compiled_rules_path%" (
     set "yara_scan_flag="
     set "yara_scan_rules=%yara_rules_path%"
 )
-for /f "tokens=1,* delims= " %%a in ('""%yara_exe_path%" scan -w %yara_scan_flag% "%yara_scan_rules%" "%syscheck_file_path%""') do (
+for /F "tokens=1,* delims= USEBACKQ" %%a in (`Powershell -Nop -C "& '%yara_exe_path%' scan -w %yara_scan_flag% '%yara_scan_rules%' '%syscheck_file_path%'"`) do (
     echo wazuh-yara: INFO - Scan result: %%a %%b >> %log_file_path%
-    set "message=%message%; Malware: %%a File: %%b"
+    set "message=!message!; Malware: %%a File: %%b"
     if "%%a" NEQ "" (
         set malware_detected=true
     )
 )
 :: If malware is detected, send a notification and log the results
 if !malware_detected! == true (
-    call :Notify-User "Wazuh Alert" "%message%"
+    call :Notify-User "Wazuh Alert" "!message!"
 )
 
 goto:eof
